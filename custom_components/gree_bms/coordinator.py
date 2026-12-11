@@ -50,6 +50,17 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
         self.last_recovery_seconds: float | None = None
         self._failure_started_at: float | None = None
         self._next_retry_at: float | None = None
+        self._polling_enabled = True
+
+    @property
+    def polling_enabled(self) -> bool:
+        return self._polling_enabled
+
+    @property
+    def polling_state(self) -> str:
+        if not self._polling_enabled:
+            return "手动关闭"
+        return "停止" if self.error_count else "运行"
 
     @property
     def communication_state(self) -> str:
@@ -57,7 +68,7 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
 
     @property
     def next_retry_in(self) -> int:
-        if self._next_retry_at is None:
+        if not self._polling_enabled or self._next_retry_at is None:
             return 0
         return max(0, int(self._next_retry_at - monotonic()))
 
@@ -70,7 +81,9 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
             self.max_retry_seconds, self._base_retry_seconds * self.error_count
         )
         self._next_retry_at = now + self.retry_seconds
-        self.update_interval = timedelta(seconds=self.retry_seconds)
+        self.update_interval = (
+            timedelta(seconds=self.retry_seconds) if self._polling_enabled else None
+        )
         self.last_error = str(err)
         self.last_error_at = datetime.now().astimezone()
 
@@ -82,15 +95,38 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
                 self.last_recovery_seconds = round(now - self._failure_started_at, 1)
         self.error_count = 0
         self.retry_seconds = self._base_retry_seconds
-        self.update_interval = timedelta(seconds=self._base_retry_seconds)
+        self.update_interval = (
+            timedelta(seconds=self._base_retry_seconds)
+            if self._polling_enabled
+            else None
+        )
         self._failure_started_at = None
         self._next_retry_at = None
         self.last_error = None
         self.last_success_at = datetime.now().astimezone()
 
+    async def async_set_polling_enabled(self, enabled: bool) -> None:
+        """Pause scheduled reads without disabling explicit writes and readback."""
+        if self._polling_enabled == enabled:
+            return
+        self._polling_enabled = enabled
+        self._next_retry_at = None
+        if enabled:
+            self.retry_seconds = self._base_retry_seconds
+            self.update_interval = timedelta(seconds=self._base_retry_seconds)
+            await self.async_request_refresh()
+            return
+
+        self.update_interval = None
+        self.async_set_updated_data(self.data or {})
+
     async def _async_update_data(self) -> dict[int, UnitData]:
+        if not self._polling_enabled:
+            return self.data or {}
         result: dict[int, UnitData] = {}
         for unit in self.units:
+            if not self._polling_enabled:
+                return self.data or {}
             try:
                 block = await self.client.async_read_unit_block(unit.index)
                 result[unit.index] = parse_unit_block(block)

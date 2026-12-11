@@ -26,6 +26,7 @@ components.__path__ = []
 network = install("homeassistant.components.network")
 climate = install("homeassistant.components.climate")
 sensor = install("homeassistant.components.sensor")
+switch = install("homeassistant.components.switch")
 helpers = install("homeassistant.helpers")
 helpers.__path__ = []
 config_validation = install("homeassistant.helpers.config_validation")
@@ -88,10 +89,14 @@ class DataUpdateCoordinator:
         self.update_interval = update_interval
         self.data = None
         self.last_update_success = True
+        self.refresh_requests = 0
 
     def async_set_updated_data(self, data):
         self.data = data
         self.last_update_success = True
+
+    async def async_request_refresh(self):
+        self.refresh_requests += 1
 
 
 class UpdateFailed(Exception):
@@ -150,6 +155,11 @@ class SensorEntity:
     pass
 
 
+class SwitchEntity:
+    def async_write_ha_state(self):
+        return None
+
+
 class RestoreEntity:
     async def async_get_last_state(self):
         return None
@@ -192,6 +202,7 @@ climate.ClimateEntity = ClimateEntity
 climate.ClimateEntityFeature = ClimateEntityFeature
 climate.HVACMode = HVACMode
 sensor.SensorEntity = SensorEntity
+switch.SwitchEntity = SwitchEntity
 restore_state.RestoreEntity = RestoreEntity
 helpers.config_validation = config_validation
 config_validation.multi_select = lambda options: options

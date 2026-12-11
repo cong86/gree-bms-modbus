@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-PLATFORMS = ["climate", "sensor"]
+PLATFORMS = ["climate", "sensor", "switch"]
 
 
 async def async_setup_entry(hass: Any, entry: Any) -> bool:

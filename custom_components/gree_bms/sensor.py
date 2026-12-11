@@ -28,6 +28,7 @@ async def async_setup_entry(
         GreeActualFanSensor(coordinator, unit) for unit in coordinator.units
     ]
     entities.append(GreeCommunicationSensor(coordinator))
+    entities.append(GreePollingSensor(coordinator))
     async_add_entities(entities)
 
 
@@ -104,3 +105,31 @@ class GreeCommunicationSensor(CoordinatorEntity[GreeBmsCoordinator], SensorEntit
     @staticmethod
     def _iso(value: Any) -> str | None:
         return value.isoformat() if value is not None else None
+
+
+class GreePollingSensor(GreeCommunicationSensor):
+    """Expose scheduler state separately from the last communication result."""
+
+    _attr_name = "轮询状态"
+
+    def __init__(self, coordinator: GreeBmsCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.entry.entry_id}:polling"
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.polling_state
+
+    @property
+    def icon(self) -> str:
+        if not self.coordinator.polling_enabled:
+            return "mdi:pause-circle"
+        return (
+            "mdi:close-circle" if self.coordinator.error_count else "mdi:check-circle"
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes = super().extra_state_attributes
+        attributes["manual_polling_enabled"] = self.coordinator.polling_enabled
+        return attributes
