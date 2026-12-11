@@ -59,6 +59,8 @@ async def test_probe_no_response_filter_is_limited_to_discovery_task():
             assert count == 1
             Log.error(NO_RESPONSE)
             Log.error(MISMATCH)
+            Log.warning("Not connected, trying to connect!")
+            Log.warning("Not connected, trying to connect!")
             probe_logged.set()
             await asyncio.wait_for(runtime_logged.wait(), timeout=1)
             raise ModbusIOException(NO_RESPONSE)
@@ -76,3 +78,5 @@ async def test_probe_no_response_filter_is_limited_to_discovery_task():
     assert result is None
     assert capture.messages.count(NO_RESPONSE) == 1  # Only the unrelated task.
     assert MISMATCH in capture.messages
+    assert "Not connected, trying to connect!" not in capture.messages
+    assert "Repeating...." not in capture.messages

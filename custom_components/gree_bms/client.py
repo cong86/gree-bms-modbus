@@ -40,11 +40,18 @@ class _ExpectedProbeNoResponseFilter(logging.Filter):
     _gree_bms_probe_filter = True
 
     def filter(self, record: logging.LogRecord) -> bool:
-        return not (
-            _EXPECTED_PROBE_NO_RESPONSE.get()
-            and record.levelno == logging.ERROR
-            and record.getMessage().startswith("No response received after")
-        )
+        if not _EXPECTED_PROBE_NO_RESPONSE.get():
+            return True
+        message = record.getMessage()
+        if record.levelno == logging.ERROR:
+            return not message.startswith("No response received after")
+        if record.levelno == logging.WARNING:
+            return not (
+                message == "Repeating...."
+                or message == "Not connected, trying to connect!"
+                or message.startswith("Failed to connect ")
+            )
+        return True
 
 
 @contextlib.contextmanager
