@@ -32,6 +32,7 @@ config_validation = install("homeassistant.helpers.config_validation")
 update_coordinator = install("homeassistant.helpers.update_coordinator")
 device_registry = install("homeassistant.helpers.device_registry")
 entity_platform = install("homeassistant.helpers.entity_platform")
+restore_state = install("homeassistant.helpers.restore_state")
 
 
 class AbortFlow(Exception):
@@ -140,9 +141,22 @@ class ClimateEntity:
     def unique_id(self):
         return getattr(self, "_attr_unique_id", None)
 
+    @property
+    def target_temperature_step(self):
+        return getattr(self, "_attr_target_temperature_step", None)
+
 
 class SensorEntity:
     pass
+
+
+class RestoreEntity:
+    async def async_get_last_state(self):
+        return None
+
+
+class EntityCategory:
+    DIAGNOSTIC = "diagnostic"
 
 
 class UnitOfTemperature:
@@ -170,6 +184,7 @@ data_entry_flow.AbortFlow = AbortFlow
 core.HomeAssistant = object
 core.callback = lambda function: function
 const.UnitOfTemperature = UnitOfTemperature
+const.EntityCategory = EntityCategory
 exceptions.HomeAssistantError = HomeAssistantError
 network.async_get_adapters = async_get_adapters
 network.async_get_enabled_source_ips = async_get_enabled_source_ips
@@ -177,6 +192,7 @@ climate.ClimateEntity = ClimateEntity
 climate.ClimateEntityFeature = ClimateEntityFeature
 climate.HVACMode = HVACMode
 sensor.SensorEntity = SensorEntity
+restore_state.RestoreEntity = RestoreEntity
 helpers.config_validation = config_validation
 config_validation.multi_select = lambda options: options
 update_coordinator.DataUpdateCoordinator = DataUpdateCoordinator

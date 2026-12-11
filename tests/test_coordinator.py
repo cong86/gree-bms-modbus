@@ -5,8 +5,10 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
+from custom_components.gree_bms.client import GreeModbusError
 from custom_components.gree_bms.coordinator import GreeBmsCoordinator
 from custom_components.gree_bms.models import IndoorUnit
+from custom_components.gree_bms.sensor import GreeCommunicationSensor
 
 
 @pytest.fixture
@@ -21,7 +23,9 @@ def client():
 
 
 def make_coordinator(client, units=None):
-    entry = SimpleNamespace(entry_id="entry1", options={"scan_interval": 5})
+    entry = SimpleNamespace(
+        entry_id="entry1", title="格力 BMS 网关", options={"scan_interval": 5}
+    )
     return GreeBmsCoordinator(
         object(), entry, client, units or [IndoorUnit(10, 10), IndoorUnit(20, 20)]
     )
@@ -70,3 +74,69 @@ async def test_shutdown_closes_owned_client(client):
     coordinator = make_coordinator(client)
     await coordinator.async_shutdown()
     client.async_close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failure_backoff_and_recovery_diagnostics(client):
+    coordinator = make_coordinator(client, [IndoorUnit(10, 10)])
+    client.async_read_unit_block.side_effect = [
+        GreeModbusError("first"),
+        GreeModbusError("second"),
+        [0xAA, 4, 250, 5] + [0] * 18,
+    ]
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    assert coordinator.error_count == 1
+    assert coordinator.retry_seconds == 5
+    assert coordinator.last_error_at is not None
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    assert coordinator.error_count == 2
+    assert coordinator.retry_seconds == 10
+    assert coordinator.update_interval == timedelta(seconds=10)
+
+    result = await coordinator._async_update_data()
+    assert result[10].target_temperature == 25
+    assert coordinator.error_count == 0
+    assert coordinator.retry_seconds == 5
+    assert coordinator.update_interval == timedelta(seconds=5)
+    assert coordinator.last_success_at is not None
+    assert coordinator.last_recovered_at is not None
+    assert coordinator.last_recovery_seconds is not None
+
+
+@pytest.mark.asyncio
+async def test_communication_sensor_reflects_failure(client):
+    coordinator = make_coordinator(client, [IndoorUnit(10, 10)])
+    sensor = GreeCommunicationSensor(coordinator)
+    assert sensor.native_value == "online"
+    assert sensor.available
+
+    client.async_read_unit_block.side_effect = GreeModbusError("offline")
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+    assert sensor.native_value == "interrupted"
+    assert sensor.available
+    attributes = sensor.extra_state_attributes
+    assert attributes["error_count"] == 1
+    assert attributes["retry_seconds"] == 5
+    assert attributes["max_retry_seconds"] == 120
+    assert attributes["last_error"] == "offline"
+    assert attributes["last_error_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_write_failure_is_counted_without_fake_success(client):
+    coordinator = make_coordinator(client, [IndoorUnit(10, 10)])
+    coordinator.async_refresh_unit = AsyncMock()
+    client.async_write_words.side_effect = GreeModbusError("write failed")
+
+    with pytest.raises(GreeModbusError, match="write failed"):
+        await coordinator.async_write_values(10, [(2, 260)])
+
+    assert coordinator.error_count == 1
+    assert coordinator.last_success_at is None
+    coordinator.async_refresh_unit.assert_not_awaited()
