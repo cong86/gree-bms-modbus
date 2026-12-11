@@ -102,6 +102,7 @@ class GreeModbusClient:
             port=self.port,
             timeout=self.timeout,
             retries=1,
+            reconnect_delay=0,
             name="gree_bms",
         )
 

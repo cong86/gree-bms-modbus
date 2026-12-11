@@ -7,7 +7,7 @@ import pytest
 from pymodbus.exceptions import ModbusIOException
 from pymodbus.logging import Log
 
-from custom_components.gree_bms.client import async_probe_gateway
+from custom_components.gree_bms.client import GreeModbusClient, async_probe_gateway
 
 NO_RESPONSE = "No response received after 1 retries, continue with next request"
 MISMATCH = "ERROR: request ask for id=1 but got id=2, Skipping."
@@ -20,6 +20,19 @@ class CaptureHandler(logging.Handler):
 
     def emit(self, record):
         self.messages.append(record.getMessage())
+
+
+def test_client_disables_pymodbus_background_reconnect():
+    captured = {}
+
+    def factory(*args, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    client = GreeModbusClient("192.0.2.1", 502, 13, client_factory=factory)
+    client._new_client()
+
+    assert captured["reconnect_delay"] == 0
 
 
 @pytest.mark.asyncio
