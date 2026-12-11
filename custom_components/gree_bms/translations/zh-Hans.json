@@ -1,0 +1,76 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "menu_options": {
+          "scan": "自动扫描局域网网关",
+          "manual": "手动输入网关地址"
+        }
+      },
+      "scan": {
+        "description": "在指定的小型 IPv4 网段中进行只读发现，不写空调寄存器。",
+        "data": {
+          "cidr": "扫描网段（CIDR）",
+          "port": "Modbus TCP 端口",
+          "full_scan": "扫描全部 Slave ID（较慢）"
+        },
+        "data_description": {
+          "cidr": "最多 256 个地址，通常使用 HA 所在的一个 /24 网段。",
+          "full_scan": "默认只探测 Slave 1～16；全量扫描会串行探测 1～247。"
+        }
+      },
+      "select_gateway": {
+        "description": "发现了多个格力网关，请选择要配置的网关。",
+        "data": {
+          "selected_gateway": "网关"
+        }
+      },
+      "manual": {
+        "description": "验证网关并自动发现内机，全过程只读。",
+        "data": {
+          "host": "网关 IP 地址",
+          "port": "Modbus TCP 端口",
+          "slave": "Modbus Slave ID"
+        }
+      },
+      "reconfigure": {
+        "description": "重新连接并发现内机，适用于 IP、Slave 或内机拓扑变化。",
+        "data": {
+          "host": "网关 IP 地址",
+          "port": "Modbus TCP 端口",
+          "slave": "Modbus Slave ID"
+        }
+      },
+      "units": {
+        "description": "网关 {host}，Slave {slave}，发现 {count} 台内机。勾选需要创建的内机。",
+        "data": {
+          "name": "网关名称",
+          "units": "内机列表"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接或没有收到有效的 Modbus 响应。",
+      "invalid_gateway": "响应不符合受支持的格力 Gateway Mini 协议。",
+      "invalid_cidr": "请输入最多包含 256 个地址的 IPv4 网段。",
+      "no_gateway": "未发现受支持的网关，请尝试手动配置或完整 Slave 扫描。",
+      "no_units": "网关没有报告任何内机。",
+      "no_units_selected": "请至少选择一台内机。",
+      "unknown": "发生意外错误，请查看 Home Assistant 日志。"
+    },
+    "abort": {
+      "already_configured": "该网关已经配置。",
+      "no_units": "网关没有报告任何内机。",
+      "reconfigure_successful": "网关已重新配置。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "scan_interval": "轮询间隔（秒）"
+        }
+      }
+    }
+  }
+}

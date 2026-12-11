@@ -1,0 +1,76 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "menu_options": {
+          "scan": "Discover gateways on the local network",
+          "manual": "Enter gateway address manually"
+        }
+      },
+      "scan": {
+        "description": "Scan a small IPv4 network using read-only Modbus requests.",
+        "data": {
+          "cidr": "Network CIDR",
+          "port": "Modbus TCP port",
+          "full_scan": "Scan all slave IDs (slow)"
+        },
+        "data_description": {
+          "cidr": "At most 256 addresses; normally the HA local /24 network.",
+          "full_scan": "By default only slave IDs 1-16 are tested. A full scan tests 1-247 serially."
+        }
+      },
+      "select_gateway": {
+        "description": "More than one Gree gateway was found.",
+        "data": {
+          "selected_gateway": "Gateway"
+        }
+      },
+      "manual": {
+        "description": "Validate the gateway and discover indoor units without writing registers.",
+        "data": {
+          "host": "Gateway IP address",
+          "port": "Modbus TCP port",
+          "slave": "Modbus slave ID"
+        }
+      },
+      "reconfigure": {
+        "description": "Reconnect and discover indoor units again.",
+        "data": {
+          "host": "Gateway IP address",
+          "port": "Modbus TCP port",
+          "slave": "Modbus slave ID"
+        }
+      },
+      "units": {
+        "description": "Gateway {host}, slave {slave}: {count} indoor units found. Select the units to create.",
+        "data": {
+          "name": "Gateway name",
+          "units": "Indoor units"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect or receive a valid Modbus response.",
+      "invalid_gateway": "The response is not a supported Gree Gateway Mini.",
+      "invalid_cidr": "Enter an IPv4 network containing at most 256 addresses.",
+      "no_gateway": "No supported gateway was found. Try manual configuration or a full slave scan.",
+      "no_units": "The gateway reported no indoor units.",
+      "no_units_selected": "Select at least one indoor unit.",
+      "unknown": "Unexpected error; check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "This gateway is already configured.",
+      "no_units": "The gateway reported no indoor units.",
+      "reconfigure_successful": "The gateway was reconfigured successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "scan_interval": "Polling interval in seconds"
+        }
+      }
+    }
+  }
+}
