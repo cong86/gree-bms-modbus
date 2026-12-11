@@ -11,17 +11,6 @@ from custom_components.gree_bms.models import IndoorUnit
 from custom_components.gree_bms.sensor import GreeCommunicationSensor
 
 
-@pytest.fixture
-def client():
-    raw = [0] * 22
-    raw[:4] = [0xAA, 4, 250, 5]
-    return SimpleNamespace(
-        async_read_unit_block=AsyncMock(return_value=raw),
-        async_write_words=AsyncMock(),
-        async_close=AsyncMock(),
-    )
-
-
 def make_coordinator(client, units=None):
     entry = SimpleNamespace(
         entry_id="entry1", title="格力 BMS 网关", options={"scan_interval": 5}

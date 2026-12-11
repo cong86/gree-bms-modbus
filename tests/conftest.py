@@ -2,8 +2,11 @@
 
 import sys
 from enum import IntFlag, StrEnum
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
 
 
 def install(name: str) -> ModuleType:
@@ -215,3 +218,14 @@ ha.config_entries = config_entries
 ha.data_entry_flow = data_entry_flow
 ha.core = core
 ha.helpers = helpers
+
+
+@pytest.fixture
+def client():
+    raw = [0] * 22
+    raw[:4] = [0xAA, 4, 250, 5]
+    return SimpleNamespace(
+        async_read_unit_block=AsyncMock(return_value=raw),
+        async_write_words=AsyncMock(),
+        async_close=AsyncMock(),
+    )
