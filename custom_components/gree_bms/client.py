@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -27,6 +29,40 @@ from .protocol import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+_EXPECTED_PROBE_NO_RESPONSE = contextvars.ContextVar(
+    "gree_bms_expected_probe_no_response", default=False
+)
+
+
+class _ExpectedProbeNoResponseFilter(logging.Filter):
+    """Suppress only expected no-response errors in the active probe task."""
+
+    _gree_bms_probe_filter = True
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (
+            _EXPECTED_PROBE_NO_RESPONSE.get()
+            and record.levelno == logging.ERROR
+            and record.getMessage().startswith("No response received after")
+        )
+
+
+@contextlib.contextmanager
+def _expect_probe_no_response():
+    """Scope expected candidate failures without changing global logger levels."""
+    token = _EXPECTED_PROBE_NO_RESPONSE.set(True)
+    try:
+        yield
+    finally:
+        _EXPECTED_PROBE_NO_RESPONSE.reset(token)
+
+
+_PYMODBUS_LOGGER = logging.getLogger("pymodbus.logging")
+if not any(
+    getattr(item, "_gree_bms_probe_filter", False)
+    for item in _PYMODBUS_LOGGER.filters
+):
+    _PYMODBUS_LOGGER.addFilter(_ExpectedProbeNoResponseFilter())
 
 
 class GreeModbusError(Exception):
@@ -185,8 +221,9 @@ async def async_probe_gateway(
         client_factory=client_factory,
     )
     try:
-        parse_gateway_start(await client.async_read_holding(WORD_GATEWAY_START, 1))
-        return await client.async_discover()
+        with _expect_probe_no_response():
+            parse_gateway_start(await client.async_read_holding(WORD_GATEWAY_START, 1))
+            return await client.async_discover()
     except (GreeModbusError, ValueError):
         return None
     finally:
