@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant import config_entries
+from homeassistant import config_entries, data_entry_flow
 from homeassistant.components.network import (
     async_get_adapters,
     async_get_enabled_source_ips,
@@ -134,6 +134,9 @@ class GreeBmsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return await self.async_step_select_gateway()
             except ValueError:
                 errors[CONF_CIDR] = "invalid_cidr"
+            except data_entry_flow.AbortFlow:
+                # Flow cancellation is control flow, not a discovery failure.
+                raise
             except Exception:  # Discovery must never strand the UI flow.
                 _LOGGER.exception("Unexpected Gree gateway discovery failure")
                 errors["base"] = "unknown"
@@ -191,6 +194,9 @@ class GreeBmsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except ValueError:
                 errors["base"] = "invalid_gateway"
+            except data_entry_flow.AbortFlow:
+                # Flow cancellation is control flow, not a discovery failure.
+                raise
             except Exception:
                 _LOGGER.exception("Unexpected manual gateway validation failure")
                 errors["base"] = "unknown"
