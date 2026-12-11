@@ -176,7 +176,7 @@ async def async_probe_gateway(
     timeout: float,
     client_factory: Callable[..., Any] = AsyncModbusTcpClient,
 ) -> GatewayInfo | None:
-    """Return a fully discovered gateway, or None for a non-Gree candidate."""
+    """Probe Word101 once; retry full discovery only for a Gree candidate."""
     client = GreeModbusClient(
         host,
         port,
@@ -185,6 +185,7 @@ async def async_probe_gateway(
         client_factory=client_factory,
     )
     try:
+        parse_gateway_start(await client.async_read_holding(WORD_GATEWAY_START, 1))
         return await client.async_discover()
     except (GreeModbusError, ValueError):
         return None

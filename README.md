@@ -21,7 +21,7 @@ python -m venv .venv
 
 `tests/conftest.py` 仅为纯单元测试提供小型 HA API 替身。`tests/ha_abortflow_regression.py` 必须挂载到对应 HA 正式镜像中运行，用于验证真实 `AbortFlow` 行为；它不是生产组件文件。
 
-当前版本 `0.1.1`：修复手动配置和扫描流程把 `already_in_progress` / `already_configured` 错报为 `unknown` 的问题。完整局域网扫描及更多控制项目以知识库验收记录为准，不以单元测试代替真实设备验收。
+当前版本 `0.1.2`：保留配置流程的正常中断原因；局域网初筛只对 Word101 做一次只读探测，确认格力网关后再执行带重试的完整发现，避免不存在的 Slave 触发多轮长等待。完整局域网扫描及更多控制项目以知识库验收记录为准，不以单元测试代替真实设备验收。
 
 ## 协议资料
 

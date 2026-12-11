@@ -10,8 +10,6 @@ sys.path.insert(0, "/src")
 from homeassistant import data_entry_flow
 
 from custom_components.gree_bms import climate, config_flow, coordinator, sensor
-
-assert climate and coordinator and sensor
 from custom_components.gree_bms.const import (
     CONF_CIDR,
     CONF_FULL_SCAN,
@@ -20,6 +18,8 @@ from custom_components.gree_bms.const import (
     CONF_SLAVE,
 )
 from custom_components.gree_bms.models import GatewayInfo, IndoorUnit
+
+assert climate and coordinator and sensor
 
 logging.disable(logging.CRITICAL)
 

@@ -75,14 +75,35 @@ async def test_probe_closes_client_on_error():
     from custom_components.gree_bms import client as client_module
 
     fake = SimpleNamespaceWithClose()
-    fake.async_discover = AsyncMock(
+    fake.async_read_holding = AsyncMock(
         side_effect=client_module.GreeModbusError("no response")
     )
+    fake.async_discover = AsyncMock()
     with patch.object(client_module, "GreeModbusClient", return_value=fake):
         assert (
             await client_module.async_probe_gateway("192.0.2.1", 502, 1, timeout=0.1)
             is None
         )
+    fake.async_read_holding.assert_awaited_once_with(101, 1)
+    fake.async_discover.assert_not_called()
+    fake.async_close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_probe_full_discovers_only_valid_word101():
+    from custom_components.gree_bms import client as client_module
+
+    expected = GatewayInfo("192.0.2.1", 502, 2, 1, (IndoorUnit(10, 10),))
+    fake = SimpleNamespaceWithClose()
+    fake.async_read_holding = AsyncMock(return_value=[1])
+    fake.async_discover = AsyncMock(return_value=expected)
+    with patch.object(client_module, "GreeModbusClient", return_value=fake):
+        result = await client_module.async_probe_gateway(
+            "192.0.2.1", 502, 2, timeout=0.1
+        )
+    assert result == expected
+    fake.async_read_holding.assert_awaited_once_with(101, 1)
+    fake.async_discover.assert_awaited_once()
     fake.async_close.assert_awaited_once()
 
 
