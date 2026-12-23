@@ -80,6 +80,7 @@ class GreeClimateEntity(GreeUnitEntity, RestoreEntity, ClimateEntity):
         self._pending_fan_until = 0.0
         self._pending_target_temperature: float | None = None
         self._pending_target_until = 0.0
+        self._command_ids: dict[int, int] = {}
         self._apply_data()
 
     def _apply_data(self) -> None:
@@ -200,9 +201,26 @@ class GreeClimateEntity(GreeUnitEntity, RestoreEntity, ClimateEntity):
         self._pending_target_until = monotonic() + _PENDING_SECONDS
 
     async def _async_command(self, writes: list[tuple[int, int]]) -> None:
+        # A failed request must not cancel a newer pending command.
+        # Power and mode share one pending HVAC state.
+        offset = writes[0][0]
+        channel = 0 if offset == 1 else offset
+        command_id = self._command_ids.get(channel, 0) + 1
+        self._command_ids[channel] = command_id
         try:
             await self.coordinator.async_write_values(self.unit.index, writes)
-        except GreeModbusError as err:
+        except (GreeModbusError, ValueError) as err:
+            if self._command_ids[channel] == command_id:
+                if channel == 0:
+                    self._pending_hvac_mode = None
+                    self._pending_hvac_until = 0.0
+                elif channel == 2:
+                    self._pending_target_temperature = None
+                    self._pending_target_until = 0.0
+                elif channel == 3:
+                    self._pending_fan_mode = None
+                    self._pending_fan_until = 0.0
+                self.async_write_ha_state()
             raise HomeAssistantError(
                 "Modbus 命令发送或状态回读失败；若已收到写应答，设备状态可能已改变"
             ) from err
@@ -212,8 +230,6 @@ class GreeClimateEntity(GreeUnitEntity, RestoreEntity, ClimateEntity):
             raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
         was_off = self._hvac_mode == HVACMode.OFF
         self._set_pending_hvac(hvac_mode)
-        if hvac_mode != HVACMode.OFF:
-            self._last_on_mode = hvac_mode
         self.async_write_ha_state()
 
         if hvac_mode == HVACMode.OFF:

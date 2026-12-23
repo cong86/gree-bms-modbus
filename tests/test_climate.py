@@ -168,3 +168,55 @@ async def test_valid_polled_data_has_priority_over_restored_state():
     assert entity.hvac_mode == HVACMode.HEAT
     assert entity.native_target_temperature == 25
     assert entity.fan_mode == "medium"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["off", "mode", "fan", "temperature"])
+async def test_failed_command_republishes_confirmed_state(command):
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.gree_bms.client import GreeModbusError
+
+    entity = make_entity()
+    published = []
+    entity.async_write_ha_state = lambda: published.append(
+        (entity.hvac_mode, entity.fan_mode, entity.native_target_temperature)
+    )
+    entity.coordinator.async_write_values.side_effect = GreeModbusError("offline")
+    with pytest.raises(HomeAssistantError):
+        await {
+            "off": entity.async_turn_off,
+            "mode": lambda: entity.async_set_hvac_mode(HVACMode.COOL),
+            "fan": lambda: entity.async_set_fan_mode("low"),
+            "temperature": lambda: entity.async_set_temperature(temperature=27),
+        }[command]()
+    assert published[-1] == (HVACMode.HEAT, "medium", 25)
+    assert entity._last_on_mode == HVACMode.HEAT
+
+
+@pytest.mark.asyncio
+async def test_older_failure_preserves_newer_pending_temperature():
+    import asyncio
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.gree_bms.client import GreeModbusError
+
+    entity = make_entity()
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def write(_index, writes):
+        if writes == [(2, 260)]:
+            started.set()
+            await release.wait()
+            raise GreeModbusError("offline")
+
+    entity.coordinator.async_write_values.side_effect = write
+    first = asyncio.create_task(entity.async_set_temperature(temperature=26))
+    await started.wait()
+    await entity.async_set_temperature(temperature=28)
+    release.set()
+    with pytest.raises(HomeAssistantError):
+        await first
+    assert entity.native_target_temperature == 28

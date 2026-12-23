@@ -129,3 +129,69 @@ async def test_write_failure_is_counted_without_fake_success(client):
     assert coordinator.error_count == 1
     assert coordinator.last_success_at is None
     coordinator.async_refresh_unit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_partial_readback_does_not_clear_another_unit_failure(client):
+    coordinator = make_coordinator(client)
+    block = client.async_read_unit_block.return_value
+    coordinator.data = await coordinator._async_update_data()
+    client.async_read_unit_block.side_effect = [
+        block, GreeModbusError("unit 20"), block, block, block
+    ]
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    await coordinator.async_write_values(10, [(2, 250)])
+    assert coordinator.communication_state == "interrupted"
+    assert coordinator.last_error == "unit 20"
+    assert coordinator.last_recovered_at is None
+    await coordinator._async_update_data()
+    assert coordinator.communication_state == "online"
+    assert coordinator.last_recovered_at is not None
+
+
+@pytest.mark.asyncio
+async def test_poll_cannot_overwrite_newer_readback(client):
+    import asyncio
+
+    coordinator = make_coordinator(client)
+    old = client.async_read_unit_block.return_value
+    new = [*old[:2], 270, *old[3:]]
+    started = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def read(index):
+        if index == 20:
+            started.set()
+            await resume.wait()
+        return new if started.is_set() else old
+
+    async def poll():
+        coordinator.data = await coordinator._async_update_data()
+
+    client.async_read_unit_block.side_effect = read
+    polling = asyncio.create_task(poll())
+    await started.wait()
+    write = asyncio.create_task(coordinator.async_write_values(10, [(2, 270)]))
+    await asyncio.sleep(0)
+    resume.set()
+    await asyncio.gather(polling, write)
+    assert coordinator.data[10].target_temperature == 27
+
+
+@pytest.mark.asyncio
+async def test_single_unit_readback_recovers_while_paused(client):
+    coordinator = make_coordinator(client, [IndoorUnit(10, 10)])
+    await coordinator.async_set_polling_enabled(False)
+    client.async_read_unit_block.side_effect = [
+        GreeModbusError("readback failed"),
+        client.async_read_unit_block.return_value,
+    ]
+    with pytest.raises(GreeModbusError, match="readback failed"):
+        await coordinator.async_write_values(10, [(2, 250)])
+    client.async_write_words.assert_awaited_once()
+    assert coordinator.communication_state == "interrupted"
+    await coordinator.async_refresh_unit(10)
+    assert coordinator.communication_state == "online"
+    assert coordinator.update_interval is None
+    assert coordinator.last_recovered_at is not None

@@ -94,6 +94,9 @@ class DataUpdateCoordinator:
         self.last_update_success = True
         self.refresh_requests = 0
 
+    def async_update_listeners(self):
+        pass
+
     def async_set_updated_data(self, data):
         self.data = data
         self.last_update_success = True

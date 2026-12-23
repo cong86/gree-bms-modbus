@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from time import monotonic
@@ -31,6 +32,7 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
     ) -> None:
         self.entry = entry
         self.client = client
+        self._transaction_lock = asyncio.Lock()
         self.units = units
         interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         super().__init__(
@@ -123,6 +125,11 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
     async def _async_update_data(self) -> dict[int, UnitData]:
         if not self._polling_enabled:
             return self.data or {}
+        # Serialize full snapshots with command transactions, including readback.
+        async with self._transaction_lock:
+            return await self._async_poll_units()
+
+    async def _async_poll_units(self) -> dict[int, UnitData]:
         result: dict[int, UnitData] = {}
         for unit in self.units:
             if not self._polling_enabled:
@@ -143,22 +150,30 @@ class GreeBmsCoordinator(DataUpdateCoordinator[dict[int, UnitData]]):
         block = await self.client.async_read_unit_block(index)
         updated = dict(self.data or {})
         updated[index] = parse_unit_block(block)
-        self._mark_success()
+        if len(self.units) == 1:
+            self._mark_success()
+        elif self.error_count:
+            # Partial data cannot restore availability or reset the retry timer.
+            self.data = updated
+            self.async_update_listeners()
+            return
         self.async_set_updated_data(updated)
 
     async def async_write_values(
         self, index: int, writes: list[tuple[int, int]]
     ) -> None:
         """Write relative Word offsets, then read the real device state once."""
-        try:
-            for offset, value in writes:
-                await self.client.async_write_words(
-                    unit_base_address(index) + offset, [value]
-                )
-            await self.async_refresh_unit(index)
-        except (GreeModbusError, ValueError) as err:
-            self._mark_failure(err)
-            raise
+        async with self._transaction_lock:
+            try:
+                for offset, value in writes:
+                    await self.client.async_write_words(
+                        unit_base_address(index) + offset, [value]
+                    )
+                await self.async_refresh_unit(index)
+            except (GreeModbusError, ValueError) as err:
+                self._mark_failure(err)
+                self.async_update_listeners()
+                raise
 
     async def async_shutdown(self) -> None:
         await self.client.async_close()
